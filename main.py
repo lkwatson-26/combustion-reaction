@@ -19,6 +19,17 @@ RESULT_BACKGROUND = "#eef7ee"
 ERROR_COLOR = "#b71c1c"
 ERROR_BACKGROUND = "#fdecea"
 INFO_BACKGROUND = "#f4f6f8"
+DONE_COLOR = "#c8e6c9"
+PENDING_COLOR = "#eceff1"
+
+# Atom drawing constants
+ATOM_ORDER = ["C", "H", "O"]
+ATOM_NAMES = {"C": "Carbon", "H": "Hydrogen", "O": "Oxygen"}
+ATOM_COLORS = {"C": "#455a64", "H": "#bbdefb", "O": "#e53935"}
+ATOM_TEXT_COLORS = {"C": "white", "H": "#0d47a1", "O": "white"}
+
+# Names of the steps shown in the progress tracker
+STEP_NAMES = ["Compound", "Balance", "Oxygen", "Results"]
 
 
 @dataclass
@@ -82,6 +93,232 @@ def error_card(message: str) -> Div:
                style_background_color=ERROR_BACKGROUND,
                style_padding="12px",
                style_border="2px solid " + ERROR_COLOR)
+
+
+def hero_card(title: str, subtitle: str) -> Div:
+    """Return a green gradient banner with a big title and a subtitle."""
+    return Div(Div(title, style_font_size="30px", style_font_weight="bold"),
+               Div(subtitle, style_font_size="16px", style_margin_top="6px"),
+               style_background="linear-gradient(135deg, #1b5e20, #66bb6a)",
+               style_color="white",
+               style_padding="22px",
+               style_border_radius="16px",
+               style_text_align="center",
+               style_margin="8px 0")
+
+
+def section_label(text: str) -> Div:
+    """Return a small bold green heading that separates parts of a page."""
+    return Div(text,
+               style_color=ACCENT_COLOR,
+               style_font_weight="bold",
+               style_font_size="18px",
+               style_margin="18px 0 6px 0",
+               style_text_align="center")
+
+
+def card_row(cards: list[Div]) -> Div:
+    """Return a centered row that holds cards side by side (wraps on small screens)."""
+    return Div(*cards,
+               style_display="flex",
+               style_flex_wrap="wrap",
+               style_justify_content="center",
+               style_align_items="flex-start")
+
+
+def step_color(step_number: int, current_step: int) -> str:
+    """Return the background color for a step: current, finished, or upcoming."""
+    if step_number == current_step:
+        return ACCENT_COLOR
+    if step_number < current_step:
+        return DONE_COLOR
+    return PENDING_COLOR
+
+
+def step_pill(step_number: int, name: str, current_step: int) -> Div:
+    """Return one rounded label of the progress tracker."""
+    text_color = "#37474f"
+    if step_number == current_step:
+        text_color = "white"
+    return Div(str(step_number) + ". " + name,
+               style_background_color=step_color(step_number, current_step),
+               style_color=text_color,
+               style_padding="6px 14px",
+               style_border_radius="16px",
+               style_margin="4px",
+               style_font_weight="bold")
+
+
+def progress_bar(current_step: int) -> Div:
+    """Return a row of step labels with the current step highlighted."""
+    pills: list[Div] = []
+    for position in range(len(STEP_NAMES)):
+        pills.append(step_pill(position + 1, STEP_NAMES[position], current_step))
+    return card_row(pills)
+
+
+# ------------------------------------------------------ illustration helpers
+
+def atom_dot(symbol: str) -> Div:
+    """Return a colored circle labeled with an element symbol (C, H, or O)."""
+    return Div(symbol,
+               style_background_color=ATOM_COLORS[symbol],
+               style_color=ATOM_TEXT_COLORS[symbol],
+               style_width="30px",
+               style_height="30px",
+               style_line_height="30px",
+               style_border_radius="50%",
+               style_text_align="center",
+               style_font_weight="bold",
+               style_margin="2px")
+
+
+def molecule_box(elements: list[Element]) -> Div:
+    """Return a box that draws one molecule as one circle per atom."""
+    dots: list[Div] = []
+    for element in elements:
+        for atom_number in range(element.quantity):
+            dots.append(atom_dot(element.name))
+    return Div(*dots,
+               style_display="flex",
+               style_flex_wrap="wrap",
+               style_justify_content="center",
+               style_max_width="190px",
+               style_padding="8px",
+               style_background_color="white",
+               style_border="1px solid #cfd8dc",
+               style_border_radius="12px")
+
+
+def species_view(coefficient: int, name: str, elements: list[Element]) -> Div:
+    """Return one molecule drawing with its coefficient and formula underneath."""
+    return Div(molecule_box(elements),
+               Div(term(coefficient, name), style_font_weight="bold", style_margin_top="6px"),
+               style_display="flex",
+               style_flex_direction="column",
+               style_align_items="center",
+               style_margin="6px")
+
+
+def reaction_symbol(text: str) -> Div:
+    """Return a large '+' or '→' sign for between the molecules."""
+    return Div(text,
+               style_font_size="30px",
+               style_font_weight="bold",
+               style_color=ACCENT_COLOR,
+               style_margin="0 8px")
+
+
+def reaction_illustration(fuel: Compound, coefficients: list[int]) -> Div:
+    """Return a drawing of the reaction: fuel + O2 → CO2 + H2O, atom by atom."""
+    species: list[tuple[int, str, list[Element]]] = [
+        (coefficients[FUEL], fuel.name, fuel.elements),
+        (coefficients[OXYGEN], "O2", make_compound(0, 0, 2).elements),
+        (coefficients[CARBON_DIOXIDE], "CO2", make_compound(1, 0, 2).elements),
+        (coefficients[WATER], "H2O", make_compound(0, 2, 1).elements),
+    ]
+    separators = ["+", "→", "+"]
+
+    parts: list[Div] = []
+    for position in range(len(species)):
+        coefficient, name, elements = species[position]
+        parts.append(species_view(coefficient, name, elements))
+        if position < len(separators):
+            parts.append(reaction_symbol(separators[position]))
+
+    return Div(*parts,
+               style_display="flex",
+               style_flex_wrap="wrap",
+               style_align_items="center",
+               style_justify_content="center",
+               style_padding="12px",
+               style_background_color=INFO_BACKGROUND,
+               style_border_radius="16px")
+
+
+def atom_legend() -> Div:
+    """Return a key that explains the atom colors and what the numbers mean."""
+    items: list[Div] = []
+    for symbol in ATOM_ORDER:
+        items.append(atom_dot(symbol))
+        items.append(Div(ATOM_NAMES[symbol], style_margin="0 14px 0 2px"))
+    return Div(Div(*items,
+                   style_display="flex",
+                   style_flex_wrap="wrap",
+                   style_justify_content="center",
+                   style_align_items="center"),
+               Div("Each cluster is one molecule; the number in front is how many react.",
+                   style_font_size="14px",
+                   style_text_align="center",
+                   style_color="#546e7a"),
+               style_margin="8px 0")
+
+
+# ------------------------------------------------------------ input layout
+
+def input_card(badge: Div, label: str, box: TextBox) -> Div:
+    """Return a card with a picture on top, a label, and a text box."""
+    return Div(badge,
+               Div(label, style_margin="8px 0 4px 0", style_font_weight="bold"),
+               box,
+               style_display="flex",
+               style_flex_direction="column",
+               style_align_items="center",
+               style_padding="16px",
+               style_margin="6px",
+               style_background_color="white",
+               style_border="1px solid #cfd8dc",
+               style_border_radius="14px")
+
+
+def element_inputs() -> list[TextBox]:
+    """Return the three atom-count text boxes in C, H, O order."""
+    return [TextBox("carbon", "1"), TextBox("hydrogen", "4"), TextBox("oxygen", "0")]
+
+
+def element_cards() -> Div:
+    """Return a row of three cards, one text box per element."""
+    boxes = element_inputs()
+    cards: list[Div] = []
+    for position in range(len(boxes)):
+        symbol = ATOM_ORDER[position]
+        cards.append(input_card(atom_dot(symbol), ATOM_NAMES[symbol] + " atoms", boxes[position]))
+    return card_row(cards)
+
+
+def weight_inputs(include_oxygen: bool) -> list[TextBox]:
+    """Return the weight text boxes: the fuel box, plus an O2 box if requested."""
+    boxes = [TextBox("fuel_weight", "10")]
+    if include_oxygen:
+        boxes.append(TextBox("oxygen_weight", "10"))
+    return boxes
+
+
+def stat_tile(label: str, grams: float) -> Div:
+    """Return a tile showing one result as a large number of grams."""
+    return Div(Div(label, style_font_size="14px", style_color="#546e7a"),
+               Div(str(round(grams, 3)) + " g", style_font_size="28px", style_font_weight="bold"),
+               style_text_align="center",
+               style_min_width="170px",
+               style_padding="16px",
+               style_margin="6px",
+               style_background_color=RESULT_BACKGROUND,
+               style_border="2px solid " + ACCENT_COLOR,
+               style_border_radius="14px")
+
+
+def history_cards(history: list[Compound]) -> list[Div]:
+    """Return one card per compound in the history, with a drawing of its atoms."""
+    lines = history_lines(history)
+    cards: list[Div] = []
+    for position in range(len(history)):
+        cards.append(Div(molecule_box(history[position].elements),
+                         Div(lines[position], style_margin_top="6px", style_font_weight="bold"),
+                         style_display="flex",
+                         style_flex_direction="column",
+                         style_align_items="center",
+                         style_margin="8px"))
+    return cards
 
 
 # ---------------------------------------------------------------- helpers
@@ -206,14 +443,16 @@ def history_lines(history: list[Compound]) -> list[str]:
 def results_page(state: State, limiting: str, runs: float) -> Page:
     """Record the limiting reactant and build the product-weights page."""
     state.limiting_reactant = limiting
-    weights = product_weights(get_coefficients(state.hydrocarbon), runs)
+    coefficients = get_coefficients(state.hydrocarbon)
+    weights = product_weights(coefficients, runs)
     return Page(state, [
-        page_title("Results"),
-        result_card(
-            "Limiting reactant: " + state.limiting_reactant,
-            "CO2 produced: " + str(round(weights[0], 3)) + " g",
-            "H2O produced: " + str(round(weights[1], 3)) + " g",
-        ),
+        progress_bar(4),
+        hero_card("Results", "Limiting reactant: " + state.limiting_reactant),
+        card_row([stat_tile("Carbon dioxide (CO2) produced", weights[0]),
+                  stat_tile("Water (H2O) produced", weights[1])]),
+        section_label("The reaction that happened"),
+        reaction_illustration(state.hydrocarbon, coefficients),
+        atom_legend(),
         Button("Start over", index),
     ])
 
@@ -222,13 +461,18 @@ def results_page(state: State, limiting: str, runs: float) -> Page:
 
 @route
 def index(state: State) -> Page:
-    """Show the page where the user enters atom counts of C, H, and O."""
+    """Show the home page: an example reaction drawing and the atom-count inputs."""
+    demo = make_compound(1, 4, 0)
     return Page(state, [
-        page_title("Hydrocarbon Reaction Balancer"),
-        info_card("Enter the number of atoms of each element in your compound."),
-        "Carbon (C):", TextBox("carbon", "1"),
-        "Hydrogen (H):", TextBox("hydrogen", "4"),
-        "Oxygen (O):", TextBox("oxygen", "0"),
+        progress_bar(1),
+        hero_card("🔥 Combustion Balancer",
+                  "Balance a hydrocarbon's combustion and find the weight of the products"),
+        section_label("How combustion looks: methane + oxygen"),
+        reaction_illustration(demo, get_coefficients(demo)),
+        atom_legend(),
+        section_label("Build your own compound"),
+        info_card("Enter how many atoms of each element are in one molecule."),
+        element_cards(),
         Button("Submit", set_hydrocarbon),
         Button("View history", show_history),
     ])
@@ -248,11 +492,10 @@ def set_hydrocarbon(state: State, carbon: str, hydrogen: str, oxygen: str) -> Pa
     state.history.append(state.hydrocarbon)
 
     return Page(state, [
-        page_title("Your Compound"),
-        result_card(
-            "Formula: " + state.hydrocarbon.name,
-            "Molar mass: " + str(round(state.hydrocarbon.molar_mass, 3)) + " g/mol",
-        ),
+        progress_bar(1),
+        hero_card("Your Compound", state.hydrocarbon.name),
+        card_row([molecule_box(state.hydrocarbon.elements)]),
+        card_row([stat_tile("Molar mass (g/mol)", state.hydrocarbon.molar_mass)]),
         Button("Balance combustion reaction", show_reaction),
         Button("Start over", index),
     ])
@@ -270,7 +513,10 @@ def show_reaction(state: State) -> Page:
         ])
 
     return Page(state, [
-        page_title("Balanced Reaction"),
+        progress_bar(2),
+        hero_card("Balanced Reaction", "The same atoms appear on both sides"),
+        reaction_illustration(state.hydrocarbon, coefficients),
+        atom_legend(),
         equation_card(format_equation(state.hydrocarbon, coefficients)),
         Button("Calculate product weights", choose_oxygen),
         Button("Start over", index),
@@ -281,8 +527,10 @@ def show_reaction(state: State) -> Page:
 def choose_oxygen(state: State) -> Page:
     """Ask whether the reaction has excess or limited oxygen."""
     return Page(state, [
-        page_title("Oxygen Supply"),
-        info_card("Does the reaction have excess or limited oxygen?"),
+        progress_bar(3),
+        hero_card("Oxygen Supply", "How much oxygen is available?"),
+        info_card("Excess: there is plenty of O2, so the fuel runs out first.",
+                  "Limited: you give both weights and the site finds which runs out first."),
         Button("Excess oxygen", excess_page),
         Button("Limited oxygen", limited_page),
     ])
@@ -292,11 +540,12 @@ def choose_oxygen(state: State) -> Page:
 def excess_page(state: State) -> Page:
     """Record excess oxygen and ask for the weight of the hydrocarbon."""
     state.oxygen_mode = "excess"
+    fuel = state.hydrocarbon
+    boxes = weight_inputs(False)
     return Page(state, [
-        page_title("Excess Oxygen"),
-        info_card("Oxygen is in excess, so " + state.hydrocarbon.name + " is limiting."),
-        "Weight of " + state.hydrocarbon.name + " (grams):",
-        TextBox("fuel_weight", "10"),
+        progress_bar(3),
+        hero_card("Excess Oxygen", fuel.name + " is the limiting reactant"),
+        card_row([input_card(molecule_box(fuel.elements), "Grams of " + fuel.name, boxes[0])]),
         Button("Calculate", calculate_excess),
     ])
 
@@ -305,13 +554,15 @@ def excess_page(state: State) -> Page:
 def limited_page(state: State) -> Page:
     """Record limited oxygen and ask for both reactant weights."""
     state.oxygen_mode = "limited"
+    fuel = state.hydrocarbon
+    boxes = weight_inputs(True)
     return Page(state, [
-        page_title("Limited Oxygen"),
-        info_card("Enter the weight of each reactant."),
-        "Weight of " + state.hydrocarbon.name + " (grams):",
-        TextBox("fuel_weight", "10"),
-        "Weight of O2 (grams):",
-        TextBox("oxygen_weight", "10"),
+        progress_bar(3),
+        hero_card("Limited Oxygen", "Enter the weight of each reactant"),
+        card_row([
+            input_card(molecule_box(fuel.elements), "Grams of " + fuel.name, boxes[0]),
+            input_card(molecule_box(make_compound(0, 0, 2).elements), "Grams of O2", boxes[1]),
+        ]),
         Button("Calculate", calculate_limited),
     ])
 
@@ -366,8 +617,8 @@ def show_history(state: State) -> Page:
         ])
 
     return Page(state, [
-        page_title("History"),
-        result_card(*history_lines(state.history)),
+        hero_card("History", "Compounds entered this session"),
+        card_row(history_cards(state.history)),
         Button("Back", index),
     ])
 
@@ -550,10 +801,48 @@ assert_equal(isinstance(result_card(), Div), True)
 assert_equal(isinstance(equation_card("CH4 + 2 O2"), Div), True)
 assert_equal(isinstance(error_card("Oops"), Div), True)
 
-# --- index: a Page with exactly 3 text boxes (C, H, O) and 2 buttons
+# --- style and illustration helpers (they build Drafter components, so each test
+# checks the type made, or the plain-text values the helpers calculate)
+assert_equal(isinstance(hero_card("Title", "Sub"), Div), True)
+assert_equal(isinstance(section_label("Label"), Div), True)
+assert_equal(isinstance(card_row([]), Div), True)
+assert_equal(isinstance(card_row([section_label("a"), section_label("b")]), Div), True)
+assert_equal(step_color(2, 2), ACCENT_COLOR)
+assert_equal(step_color(1, 2), DONE_COLOR)
+assert_equal(step_color(3, 2), PENDING_COLOR)
+assert_equal(step_color(4, 1), PENDING_COLOR)
+assert_equal(isinstance(step_pill(1, "Compound", 1), Div), True)
+assert_equal(isinstance(step_pill(3, "Oxygen", 1), Div), True)
+for current_step in [1, 2, 3, 4]:
+    assert_equal(isinstance(progress_bar(current_step), Div), True)
+for symbol in ["C", "H", "O"]:
+    assert_equal(isinstance(atom_dot(symbol), Div), True)
+assert_equal(isinstance(molecule_box(make_compound(2, 6, 0).elements), Div), True)
+assert_equal(isinstance(molecule_box([]), Div), True)
+assert_equal(isinstance(species_view(2, "C2H6", make_compound(2, 6, 0).elements), Div), True)
+assert_equal(isinstance(reaction_symbol("+"), Div), True)
+assert_equal(isinstance(reaction_illustration(make_compound(1, 4, 0), [1, 2, 1, 2]), Div), True)
+assert_equal(isinstance(reaction_illustration(make_compound(8, 18, 0), [2, 25, 16, 18]), Div),
+             True)
+assert_equal(isinstance(atom_legend(), Div), True)
+assert_equal(isinstance(input_card(atom_dot("C"), "Carbon atoms", TextBox("carbon", "1")), Div),
+             True)
+assert_equal(len(element_inputs()), 3)
+assert_equal(count_type(element_inputs(), TextBox), 3)
+assert_equal(isinstance(element_cards(), Div), True)
+assert_equal(len(weight_inputs(False)), 1)
+assert_equal(len(weight_inputs(True)), 2)
+assert_equal(count_type(weight_inputs(True), TextBox), 2)
+assert_equal(isinstance(stat_tile("CO2", 44.0094), Div), True)
+assert_equal(len(history_cards([])), 0)
+assert_equal(len(history_cards([make_compound(1, 4, 0)])), 1)
+assert_equal(len(history_cards([make_compound(1, 4, 0), make_compound(2, 6, 0)])), 2)
+assert_equal(isinstance(history_cards([make_compound(1, 4, 0)])[0], Div), True)
+
+# --- index: a Page with exactly 2 buttons (the 3 text boxes sit inside cards)
 home_page = index(new_state())
 assert_equal(isinstance(home_page, Page), True)
-assert_equal(count_type(home_page.content, TextBox), 3)
+assert_equal(count_type(home_page.content, TextBox), 0)  # boxes sit inside cards
 assert_equal(count_type(home_page.content, Button), 2)
 
 # --- set_hydrocarbon
@@ -584,11 +873,11 @@ assert_equal(two_state.history[0].name, "CH4")
 assert_equal(two_state.history[1].name, "C2H6")
 assert_equal(two_state.hydrocarbon.name, "C2H6")
 
-# --- show_reaction: 4 items when it works, 3 (with an error) when it can't
-assert_equal(len(show_reaction(state_with(1, 4, 0)).content), 4)
-assert_equal(len(show_reaction(state_with(6, 12, 6)).content), 4)
-assert_equal(len(show_reaction(state_with(1, 2, 5)).content), 3)
-assert_equal(len(show_reaction(state_with(1, 4, 4)).content), 3)
+# --- show_reaction: 2 buttons when it works, 1 (with an error) when it can't
+assert_equal(count_type(show_reaction(state_with(1, 4, 0)).content, Button), 2)
+assert_equal(count_type(show_reaction(state_with(6, 12, 6)).content, Button), 2)
+assert_equal(count_type(show_reaction(state_with(1, 2, 5)).content, Button), 1)
+assert_equal(count_type(show_reaction(state_with(1, 4, 4)).content, Button), 1)
 assert_equal(show_reaction(state_with(1, 4, 0)).state.hydrocarbon.name, "CH4")
 
 # --- choose_oxygen
@@ -600,10 +889,8 @@ assert_equal(count_type(oxygen_choice_page.content, TextBox), 0)
 # --- excess_page and limited_page
 excess_result = excess_page(state_with(1, 4, 0))
 assert_equal(excess_result.state.oxygen_mode, "excess")
-assert_equal(count_type(excess_result.content, TextBox), 1)
 limited_result = limited_page(state_with(1, 4, 0))
 assert_equal(limited_result.state.oxygen_mode, "limited")
-assert_equal(count_type(limited_result.content, TextBox), 2)
 switched_state = excess_page(state_with(1, 4, 0)).state
 assert_equal(limited_page(switched_state).state.oxygen_mode, "limited")
 assert_equal(excess_page(switched_state).state.oxygen_mode, "excess")
