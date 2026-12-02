@@ -9,6 +9,10 @@ The site then:
 3. finds the limiting reactant, and
 4. calculates the mass (in grams) of CO₂ and H₂O produced.
 
+## Video Explanation
+
+https://udel.zoom.us/clips/share/9rkg2QYSQASY5NMq-bs2tA
+
 ## Scope
 
 | Supported | Not supported |
